@@ -18,6 +18,17 @@ RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /index\.html[?\s] [NC]
 RewriteRule ^index\.html$ / [R=301,L]
 
 # ----------------------------------------------------------
+# 1.6 MISSING STATIC ASSETS — RETURN 404 WITHOUT HTML FALLBACK
+# ----------------------------------------------------------
+<FilesMatch "\.(css|js|mjs|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|bat)$">
+  ErrorDocument 404 "File Not Found"
+</FilesMatch>
+
+RewriteCond %{REQUEST_URI} \.(css|js|mjs|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|bat)$ [NC]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^.*$ - [R=404,L]
+
+# ----------------------------------------------------------
 # 1.7 LEGACY /portal/ REDIRECT TO /software/portal/
 # Preserves all query parameters (store, sector, mode, desktop, etc.)
 # ----------------------------------------------------------
@@ -57,11 +68,6 @@ DirectoryIndex index.html index.php
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}\.html -f
 RewriteRule ^([^\.]+)$ $1.html [NC,L]
-
-# Prevent 404 HTML fallback for missing static assets & scripts
-RewriteCond %{REQUEST_URI} \.(css|js|mjs|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|bat)$ [NC]
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^.*$ - [R=404,L]
 
 # ----------------------------------------------------------
 # 3. 404 FALLBACK
