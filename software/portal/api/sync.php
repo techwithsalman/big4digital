@@ -2052,7 +2052,7 @@ if ($action === 'unlock_tenant') {
     dnWriteJsonFile($tenantsFile, $tenants);
     syncToSecondaryDataDirs('tenants.json', $tenants);
 
-    echo json_encode(['success' => true, 'tenant' => $unlocked, 'message' => 'Store unlocked & restored to Day 1 active cycle.']);
+    echo json_encode(['success' => true, 'tenant' => dnSanitizeTenantForResponse($unlocked), 'message' => 'Store unlocked & restored to Day 1 active cycle.']);
     exit();
 }
 
@@ -2184,7 +2184,7 @@ if ($action === 'toggle_license_key') {
         syncToSecondaryDataDirs('tenants.json', $tenants);
     }
 
-    echo json_encode(['success' => true, 'key' => $updatedKey, 'tenant' => $affectedTenant]);
+    echo json_encode(['success' => true, 'key' => $updatedKey, 'tenant' => dnSanitizeTenantForResponse($affectedTenant)]);
     exit();
 }
 
@@ -2285,7 +2285,7 @@ if ($action === 'activate_license_key') {
         'success' => true,
         'message' => "License Key {$keyCode} verified & activated ({$days} days)!",
         'key' => $keys[$matchedKeyIdx],
-        'tenant' => $tenants[$tIdx]
+        'tenant' => dnSanitizeTenantForResponse($tenants[$tIdx])
     ]);
     exit();
 }
@@ -2603,7 +2603,7 @@ if (in_array($action, $wsActions, true)) {
         if ($isManualBlocked || $isSubLocked) {
             http_response_code(403);
             $msg = $isManualBlocked ? 'Store account suspended by platform administrator.' : 'Subscription or 3-Day Free Trial has expired. Please renew your plan to continue transactions.';
-            echo json_encode(['success' => false, 'error' => $msg, 'locked' => true, 'tenant' => $tenant]);
+            echo json_encode(['success' => false, 'error' => $msg, 'locked' => true, 'tenant' => dnSanitizeTenantForResponse($tenant)]);
             exit();
         }
     }
