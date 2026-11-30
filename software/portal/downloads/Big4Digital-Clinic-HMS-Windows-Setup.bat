@@ -12,10 +12,12 @@ set "DN_DESC=Big4Digital Clinic & Hospital Management System (HMS) - OPD, EMR, B
 set "DN_PROFILE=%LOCALAPPDATA%\Big4Digital\HMS"
 if not exist "%DN_PROFILE%" mkdir "%DN_PROFILE%" >nul 2>&1
 
-rem Cleanup old/obsolete shortcuts if present
+rem Cleanup obsolete shortcuts explicitly belonging to this HMS installation
 if exist "%USERPROFILE%\Desktop\Clinic HMS - Big4Digital POS.lnk" del /f /q "%USERPROFILE%\Desktop\Clinic HMS - Big4Digital POS.lnk" >nul 2>&1
 if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Clinic HMS - Big4Digital POS.lnk" del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Clinic HMS - Big4Digital POS.lnk" >nul 2>&1
-if exist "%USERPROFILE%\Desktop\*DigitalsNova*.lnk" del /f /q "%USERPROFILE%\Desktop\*DigitalsNova*.lnk" >nul 2>&1
+if exist "%USERPROFILE%\Desktop\Clinic HMS - DigitalsNova POS.lnk" del /f /q "%USERPROFILE%\Desktop\Clinic HMS - DigitalsNova POS.lnk" >nul 2>&1
+if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Clinic HMS - DigitalsNova POS.lnk" del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Clinic HMS - DigitalsNova POS.lnk" >nul 2>&1
+if exist "%USERPROFILE%\Desktop\DigitalsNova-Clinic-HMS.lnk" del /f /q "%USERPROFILE%\Desktop\DigitalsNova-Clinic-HMS.lnk" >nul 2>&1
 
 set "DN_BROWSER="
 if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "DN_BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
