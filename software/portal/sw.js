@@ -1,5 +1,5 @@
-// DigitalsNova Enterprise POS Offline Service Worker & PWA Cache
-const CACHE_NAME = 'digitalsnova-pos-v21-offline';
+// Big4Digital Enterprise HMS Offline Service Worker & PWA Cache
+const CACHE_NAME = 'big4digital-hms-v27-offline';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -10,9 +10,9 @@ const PRECACHE_ASSETS = [
   './icon-512.png',
   './icon-maskable-512.png',
   './assets/index-DNv15Live.js',
-  './assets/index-DNv15Live.js?v=20261111v21',
+  './assets/index-DNv15Live.js?v=20261127v27',
   './assets/index-Db2yxC1M.css',
-  './assets/index-Db2yxC1M.css?v=20261111v21',
+  './assets/index-Db2yxC1M.css?v=20261127v27',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap'
 ];
 
@@ -38,7 +38,7 @@ function fetchWithTimeout(req, ms) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[SW] Pre-caching offline POS shell v21');
+      console.log('[SW] Pre-caching offline Big4Digital HMS shell v27');
       return Promise.all(
         PRECACHE_ASSETS.map((url) =>
           fetch(url, { cache: 'no-cache' }).then((res) => {
@@ -68,7 +68,7 @@ self.addEventListener('activate', (event) => {
     }).then(() => self.clients.claim()).then(() =>
       self.clients.matchAll({ includeUncontrolled: true, type: 'window' }).then((clients) => {
         clients.forEach((client) => {
-          client.postMessage({ type: 'SW_UPDATED', version: 'v21' });
+          client.postMessage({ type: 'SW_UPDATED', version: 'v27' });
         });
       })
     )
@@ -105,7 +105,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Prevent any browser window from loading sw.js directly as a navigation page
   if (req.mode === 'navigate' && url.pathname.endsWith('sw.js')) {
-    event.respondWith(Response.redirect('/portal/', 302));
+    event.respondWith(Response.redirect('/software/portal/', 302));
     return;
   }
 

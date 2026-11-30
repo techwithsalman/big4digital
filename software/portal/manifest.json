@@ -1,9 +1,9 @@
 {
   "id": "/software/portal/",
-  "name": "Big4Digital Cloud POS & ERP",
-  "short_name": "Big4Digital POS",
-  "description": "Big4Digital Enterprise Cloud POS & ERP (Retail Mart, Pharmacy, Restaurant, Clinic & Hospital Management)",
-  "start_url": "/software/portal/",
+  "name": "Big4Digital Clinic & Hospital HMS",
+  "short_name": "Big4Digital HMS",
+  "description": "Big4Digital Clinic & Hospital Management System (HMS) — Smart healthcare operations, billing, EMR & patient management",
+  "start_url": "/software/portal/?sector=CLINIC_HMS",
   "scope": "/software/portal/",
   "display": "standalone",
   "display_override": [
@@ -11,7 +11,7 @@
     "standalone"
   ],
   "background_color": "#111111",
-  "theme_color": "#111111",
+  "theme_color": "#FF343B",
   "orientation": "any",
   "categories": [
     "business",
