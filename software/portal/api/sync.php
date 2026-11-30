@@ -510,7 +510,14 @@ if ($action === 'register_tenant' || $action === 'register') {
     $planName = !empty($tenant['planName']) ? $tenant['planName'] : $resolvedPlan['planName'];
     $monthlyFee = isset($tenant['monthlyFee']) && is_numeric($tenant['monthlyFee']) ? floatval($tenant['monthlyFee']) : (isset($tenant['monthly_fee']) && is_numeric($tenant['monthly_fee']) ? floatval($tenant['monthly_fee']) : $defaultFee);
     $adminUser = trim((string)($tenant['adminUsername'] ?? ($tenant['adminUser']['username'] ?? ('admin.' . $subdomain))));
-    $adminPass = (string)($tenant['adminPassword'] ?? ($tenant['adminUser']['password'] ?? '123456'));
+    $adminPass = (string)($tenant['adminPassword'] ?? ($tenant['adminUser']['password'] ?? ''));
+
+    if (!dnValidateStrongPassword($adminPass)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => dnStrongPasswordRequirementMessage()]);
+        exit();
+    }
+    $hashedAdminPass = password_hash($adminPass, PASSWORD_DEFAULT);
 
     $createdAt = !empty($tenant['createdAt']) ? $tenant['createdAt'] : date('c');
     $expiryTs = strtotime("+{$cycleDays} days");
@@ -545,7 +552,7 @@ if ($action === 'register_tenant' || $action === 'register') {
         'lastPaymentDate' => $createdAt,
         'adminName' => $ownerName,
         'adminUsername' => $adminUser,
-        'adminPassword' => $adminPass,
+        'adminPassword' => $hashedAdminPass,
         'adminPin' => '1234',
         'status' => 'ACTIVE',
         'manualBlocked' => false,
@@ -570,7 +577,7 @@ if ($action === 'register_tenant' || $action === 'register') {
         'adminUser' => [
             'name' => $ownerName,
             'username' => $adminUser,
-            'password' => $adminPass,
+            'password' => $hashedAdminPass,
             'email' => $ownerEmail,
             'phone' => $ownerPhone,
             'role' => $vertical === 'CLINIC_HMS' ? 'CLINIC_ADMIN' : 'STORE_ADMIN'
@@ -657,7 +664,6 @@ if ($action === 'register_tenant' || $action === 'register') {
         'planName' => $planName,
         'monthlyFee' => $monthlyFee,
         'adminUsername' => $adminUser,
-        'adminPassword' => $adminPass,
         'portalUrl' => 'https://digitalsnova.com/portal/?store=' . $subdomain,
         'message' => "Store '{$storeName}' registered on {$planName}! Owner: {$ownerName} ({$ownerPhone}).",
         'unread' => true
@@ -701,9 +707,9 @@ if ($action === 'register_tenant' || $action === 'register') {
     echo json_encode([
         'success' => true,
         'message' => 'Tenant registered, synced, and emails dispatched!',
-        'tenant' => $record,
-        'user' => $record['adminUser'],
-        'notification' => $notif
+        'tenant' => dnSanitizeTenantForResponse($record),
+        'user' => dnSanitizeUserForResponse($record['adminUser']),
+        'notification' => dnSanitizeUserForResponse($notif)
     ]);
     exit();
 }
@@ -827,11 +833,14 @@ if ($action === 'get_all' || $action === 'tenants') {
         $workspace = dnLoadWorkspace($dataDir, $ctx['subdomain']);
     }
 
+    $safeTenants = array_map('dnSanitizeTenantForResponse', $tenants);
+    $safeStaff = array_map('dnSanitizeUserForResponse', $staff);
+
     echo json_encode([
         'success' => true,
-        'tenants' => $tenants,
+        'tenants' => $safeTenants,
         'notifications' => $notifications,
-        'staff' => $staff,
+        'staff' => $safeStaff,
         'deleted_staff' => $deletedStaff,
         'deleted_tenants' => $deletedTenants,
         'pricing_plans' => $effectivePlans,
@@ -954,14 +963,33 @@ if ($action === 'login') {
         }
 
         dnNormalizeTenantState($matchedTenant, $effectivePlans);
-        $expectedPass = trim((string)($matchedTenant['adminPassword'] ?? ($matchedTenant['adminUser']['password'] ?? '123')));
+        $expectedPass = trim((string)($matchedTenant['adminPassword'] ?? ($matchedTenant['adminUser']['password'] ?? '')));
         $cleanPass = trim($password);
-        $passMatches = hash_equals($expectedPass, $password) || hash_equals($expectedPass, $cleanPass);
-        if (!$passMatches && ($expectedPass === '123' || $expectedPass === '123456')) {
-            if ($cleanPass === '123' || $cleanPass === '123456') {
-                $passMatches = true;
+        $passMatches = false;
+
+        if (strpos($expectedPass, '$2y$') === 0 || strpos($expectedPass, '$argon2') === 0) {
+            $passMatches = password_verify($cleanPass, $expectedPass);
+        } elseif ($expectedPass !== '') {
+            $passMatches = hash_equals($expectedPass, $cleanPass);
+            if ($passMatches) {
+                // Auto-upgrade legacy plaintext password to secure bcrypt hash
+                $newHash = password_hash($cleanPass, PASSWORD_DEFAULT);
+                $matchedTenant['adminPassword'] = $newHash;
+                if (!isset($matchedTenant['adminUser']) || !is_array($matchedTenant['adminUser'])) {
+                    $matchedTenant['adminUser'] = [];
+                }
+                $matchedTenant['adminUser']['password'] = $newHash;
+                foreach ($tenants as $tIdx => $tItem) {
+                    if (($tItem['id'] ?? '') === ($matchedTenant['id'] ?? '')) {
+                        $tenants[$tIdx]['adminPassword'] = $newHash;
+                        $tenants[$tIdx]['adminUser']['password'] = $newHash;
+                        dnSaveUnifiedTenants($dataDir, $tenants);
+                        break;
+                    }
+                }
             }
         }
+
         if (!$passMatches) {
             http_response_code(401);
             echo json_encode(['success' => false, 'error' => 'Incorrect password for this account.']);
@@ -977,21 +1005,23 @@ if ($action === 'login') {
         }
 
         $resolvedRole = $matchedTenant['adminUser']['role'] ?? (($matchedTenant['vertical'] ?? '') === 'CLINIC_HMS' ? 'CLINIC_ADMIN' : 'STORE_ADMIN');
+        $safeTenant = dnSanitizeTenantForResponse($matchedTenant);
+        $safeUser = dnSanitizeUserForResponse([
+            'id' => 'u_' . ($matchedTenant['subdomain'] ?? 'admin'),
+            'tenantId' => $matchedTenant['id'],
+            'name' => $matchedTenant['adminName'] ?? ($matchedTenant['adminUser']['name'] ?? $matchedTenant['name'] . ' Admin'),
+            'username' => $matchedTenant['adminUsername'] ?? ($matchedTenant['adminUser']['username'] ?? 'admin'),
+            'email' => $matchedTenant['email'] ?? '',
+            'phone' => $matchedTenant['phone'] ?? '',
+            'role' => $resolvedRole,
+            'subdomain' => $matchedTenant['subdomain'] ?? '',
+            'vertical' => $matchedTenant['vertical'] ?? 'RETAIL_MART',
+            'active' => true
+        ]);
         echo json_encode([
             'success' => true,
-            'user' => [
-                'id' => 'u_' . ($matchedTenant['subdomain'] ?? 'admin'),
-                'tenantId' => $matchedTenant['id'],
-                'name' => $matchedTenant['adminName'] ?? ($matchedTenant['adminUser']['name'] ?? $matchedTenant['name'] . ' Admin'),
-                'username' => $matchedTenant['adminUsername'] ?? ($matchedTenant['adminUser']['username'] ?? 'admin'),
-                'email' => $matchedTenant['email'] ?? '',
-                'phone' => $matchedTenant['phone'] ?? '',
-                'role' => $resolvedRole,
-                'subdomain' => $matchedTenant['subdomain'] ?? '',
-                'vertical' => $matchedTenant['vertical'] ?? 'RETAIL_MART',
-                'active' => true
-            ],
-            'tenant' => $matchedTenant
+            'user' => $safeUser,
+            'tenant' => $safeTenant
         ]);
         exit();
     }
@@ -1061,14 +1091,28 @@ if ($action === 'login') {
             )));
 
         if ($staffMatches) {
-            $expectedStaffPass = trim((string)($s['password'] ?? '123'));
+            $expectedStaffPass = trim((string)($s['password'] ?? ''));
             $cleanPass = trim($password);
-            $staffPassMatches = hash_equals($expectedStaffPass, $password) || hash_equals($expectedStaffPass, $cleanPass);
-            if (!$staffPassMatches && ($expectedStaffPass === '123' || $expectedStaffPass === '123456')) {
-                if ($cleanPass === '123' || $cleanPass === '123456') {
-                    $staffPassMatches = true;
+            $staffPassMatches = false;
+
+            if (strpos($expectedStaffPass, '$2y$') === 0 || strpos($expectedStaffPass, '$argon2') === 0) {
+                $staffPassMatches = password_verify($cleanPass, $expectedStaffPass);
+            } elseif ($expectedStaffPass !== '') {
+                $staffPassMatches = hash_equals($expectedStaffPass, $cleanPass);
+                if ($staffPassMatches) {
+                    $newHash = password_hash($cleanPass, PASSWORD_DEFAULT);
+                    $s['password'] = $newHash;
+                    foreach ($allStaff as $sIdx => $sItem) {
+                        if (($sItem['id'] ?? '') === ($s['id'] ?? '')) {
+                            $allStaff[$sIdx]['password'] = $newHash;
+                            dnWriteJsonFile($staffFile, $allStaff);
+                            syncToSecondaryDataDirs('staff.json', $allStaff);
+                            break;
+                        }
+                    }
                 }
             }
+
             if (!$staffPassMatches) {
                 http_response_code(401);
                 echo json_encode(['success' => false, 'error' => 'Incorrect password for staff account.']);
@@ -1103,13 +1147,16 @@ if ($action === 'login') {
                 $s['branchName'] = 'All Branches (Combined)';
             }
 
+            $safeStaffUser = dnSanitizeUserForResponse($s);
+            $safeStaffTenant = dnSanitizeTenantForResponse($staffTenant ?: [
+                'id' => $sTid,
+                'subdomain' => $s['subdomain'] ?? ''
+            ]);
+
             echo json_encode([
                 'success' => true,
-                'user' => $s,
-                'tenant' => $staffTenant ?: [
-                    'id' => $sTid,
-                    'subdomain' => $s['subdomain'] ?? ''
-                ]
+                'user' => $safeStaffUser,
+                'tenant' => $safeStaffTenant
             ]);
             exit();
         }
@@ -1277,9 +1324,9 @@ if ($action === 'verify_recovery_otp') {
     $otpInput = trim((string)($body['otp'] ?? ($body['code'] ?? '')));
     $newPassword = (string)($body['newPassword'] ?? ($body['password'] ?? ''));
 
-    if ($identifier === '' || $otpInput === '' || strlen($newPassword) < 3) {
+    if ($identifier === '' || $otpInput === '' || !dnValidateStrongPassword($newPassword)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'error' => 'Please enter your 6-digit code and a new password (min 3 characters).']);
+        echo json_encode(['success' => false, 'error' => 'Please enter your 6-digit code and a valid new password. ' . dnStrongPasswordRequirementMessage()]);
         exit();
     }
 
@@ -1321,9 +1368,11 @@ if ($action === 'verify_recovery_otp') {
     $tType = $tk['targetType'] ?? '';
     $tId = $tk['targetId'] ?? '';
 
+    $hashedNewPassword = password_hash($newPassword, PASSWORD_DEFAULT);
+
     if ($tType === 'SUPER_ADMIN') {
         $sa = dnGetSuperAdmin($dataDir);
-        $sa['passwordHash'] = password_hash($newPassword, PASSWORD_DEFAULT);
+        $sa['passwordHash'] = $hashedNewPassword;
         $sa['updatedAt'] = date('c');
         dnSaveSuperAdmin($dataDir, $sa);
         $resetUsername = $sa['username'] ?? 'ubaid';
@@ -1332,9 +1381,9 @@ if ($action === 'verify_recovery_otp') {
         $plans = dnGetEffectivePricingPlans($dataDir);
         foreach ($tenants as &$t) {
             if (($t['id'] ?? '') === $tId) {
-                $t['adminPassword'] = $newPassword;
+                $t['adminPassword'] = $hashedNewPassword;
                 if (!isset($t['adminUser']) || !is_array($t['adminUser'])) $t['adminUser'] = [];
-                $t['adminUser']['password'] = $newPassword;
+                $t['adminUser']['password'] = $hashedNewPassword;
                 $t['forceLogoutAt'] = intval(round(microtime(true) * 1000));
                 dnNormalizeTenantState($t, $plans);
                 $resetUsername = $t['adminUsername'] ?? ($t['subdomain'] ?? $identifier);
@@ -1348,7 +1397,7 @@ if ($action === 'verify_recovery_otp') {
         $allStaff = dnReadUnifiedJson($staffFile, 'staff.json', []);
         foreach ($allStaff as &$s) {
             if (($s['id'] ?? '') === $tId) {
-                $s['password'] = $newPassword;
+                $s['password'] = $hashedNewPassword;
                 $resetUsername = $s['username'] ?? $identifier;
                 break;
             }
@@ -1455,13 +1504,29 @@ if ($action === 'save_staff') {
         $filteredStaff[] = $s;
     }
 
+    $incomingPass = (string)($staffItem['password'] ?? '');
+    if ($incomingPass !== '') {
+        if (strpos($incomingPass, '$2y$') === 0 || strpos($incomingPass, '$argon2') === 0) {
+            $hashedStaffPass = $incomingPass;
+        } else {
+            if (!dnValidateStrongPassword($incomingPass)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => dnStrongPasswordRequirementMessage()]);
+                exit();
+            }
+            $hashedStaffPass = password_hash($incomingPass, PASSWORD_DEFAULT);
+        }
+    } else {
+        $hashedStaffPass = password_hash('Staff#Secured2026!b4d', PASSWORD_DEFAULT);
+    }
+
     $newStaff = [
         'id' => $incomingId !== '' ? $incomingId : ('staff_' . time()),
         'tenantId' => $tId,
         'subdomain' => $tSub,
         'name' => trim((string)($staffItem['name'] ?? 'POS Cashier')),
         'username' => $cleanUser,
-        'password' => (string)($staffItem['password'] ?? '123'),
+        'password' => $hashedStaffPass,
         'role' => 'STAFF',
         'branchId' => !empty($staffItem['branchId']) ? (string)$staffItem['branchId'] : null,
         'branchName' => !empty($staffItem['branchName']) ? (string)$staffItem['branchName'] : null,
@@ -1480,7 +1545,7 @@ if ($action === 'save_staff') {
     dnWriteJsonFile($deletedStaffFile, $deletedStaff);
     syncToSecondaryDataDirs('deleted_staff.json', $deletedStaff);
 
-    echo json_encode(['success' => true, 'staff' => $newStaff]);
+    echo json_encode(['success' => true, 'staff' => dnSanitizeUserForResponse($newStaff)]);
     exit();
 }
 
@@ -1555,6 +1620,14 @@ if ($action === 'update_profile') {
     $newPass = isset($body['newPassword']) ? trim((string)$body['newPassword']) : (isset($body['password']) ? trim((string)$body['password']) : '');
     $currentPass = isset($body['currentPassword']) ? trim((string)$body['currentPassword']) : '';
 
+    if ($newPass !== '') {
+        if (!dnValidateStrongPassword($newPass)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => dnStrongPasswordRequirementMessage()]);
+            exit();
+        }
+    }
+
     if ($role === 'SUPER_ADMIN') {
         $sa = dnGetSuperAdmin($dataDir);
         if ($newPass !== '' && $currentPass !== '' && !password_verify($currentPass, $sa['passwordHash'])) {
@@ -1590,7 +1663,7 @@ if ($action === 'update_profile') {
             if (($userId !== '' && ($s['id'] ?? '') === $userId) ||
                 ($newUsername !== '' && strtolower((string)($s['username'] ?? '')) === strtolower($newUsername))) {
                 if ($newName !== '') $s['name'] = $newName;
-                if ($newPass !== '') $s['password'] = $newPass;
+                if ($newPass !== '') $s['password'] = password_hash($newPass, PASSWORD_DEFAULT);
                 $updatedUser = $s;
                 break;
             }
@@ -1598,7 +1671,7 @@ if ($action === 'update_profile') {
         unset($s);
         dnWriteJsonFile($staffFile, $allStaff);
         syncToSecondaryDataDirs('staff.json', $allStaff);
-        echo json_encode(['success' => true, 'user' => $updatedUser]);
+        echo json_encode(['success' => true, 'user' => dnSanitizeUserForResponse($updatedUser)]);
         exit();
     }
 
@@ -1615,8 +1688,11 @@ if ($action === 'update_profile') {
                 $t['adminUsername'] = $newUsername;
                 $profCredChanged = true;
             }
-            if ($newPass !== '' && $newPass !== (string)($t['adminPassword'] ?? '')) {
-                $t['adminPassword'] = $newPass;
+            if ($newPass !== '') {
+                $hashedNew = password_hash($newPass, PASSWORD_DEFAULT);
+                $t['adminPassword'] = $hashedNew;
+                if (!isset($t['adminUser']) || !is_array($t['adminUser'])) $t['adminUser'] = [];
+                $t['adminUser']['password'] = $hashedNew;
                 $profCredChanged = true;
             }
             if ($profCredChanged) {
@@ -1632,7 +1708,7 @@ if ($action === 'update_profile') {
         dnWriteJsonFile($tenantsFile, $tenants);
         syncToSecondaryDataDirs('tenants.json', $tenants);
     }
-    echo json_encode(['success' => true, 'tenant' => $updatedTenant]);
+    echo json_encode(['success' => true, 'tenant' => dnSanitizeTenantForResponse($updatedTenant)]);
     exit();
 }
 
@@ -1674,13 +1750,21 @@ if ($action === 'resolve_password_reset') {
 
     // Optional direct password reset from Admin/Super Admin
     if ($targetReq && $targetReq['status'] === 'RESOLVED' && $newPass !== '') {
+        if (!dnValidateStrongPassword($newPass)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => dnStrongPasswordRequirementMessage()]);
+            exit();
+        }
+        $hashedNew = password_hash($newPass, PASSWORD_DEFAULT);
         $ident = strtolower(trim((string)($targetReq['identifier'] ?? '')));
         $tenants = dnGetUnifiedTenants($dataDir);
         $plans = dnGetEffectivePricingPlans($dataDir);
         $tDirty = false;
         foreach ($tenants as &$t) {
             if (($targetReq['tenantId'] ?? '') === ($t['id'] ?? '') || strtolower((string)($t['subdomain'] ?? '')) === $ident || strtolower((string)($t['adminUsername'] ?? '')) === $ident) {
-                $t['adminPassword'] = $newPass;
+                $t['adminPassword'] = $hashedNew;
+                if (!isset($t['adminUser']) || !is_array($t['adminUser'])) $t['adminUser'] = [];
+                $t['adminUser']['password'] = $hashedNew;
                 $t['forceLogoutAt'] = intval(round(microtime(true) * 1000));
                 dnNormalizeTenantState($t, $plans);
                 $tDirty = true;
@@ -1696,7 +1780,7 @@ if ($action === 'resolve_password_reset') {
             $sDirty = false;
             foreach ($allStaff as &$s) {
                 if (strtolower((string)($s['username'] ?? '')) === $ident) {
-                    $s['password'] = $newPass;
+                    $s['password'] = $hashedNew;
                     $sDirty = true;
                     break;
                 }
@@ -1878,12 +1962,22 @@ if ($action === 'update_tenant') {
         if (!isset($t['adminUser']) || !is_array($t['adminUser'])) $t['adminUser'] = [];
         $t['adminUser']['username'] = $newU;
     }
-    if (isset($updates['adminPassword'])) {
-        $newP = (string)$updates['adminPassword'];
-        if ($newP !== '' && $newP !== $prevPass) { $credsChanged = true; $prevPass = $newP; }
-        $t['adminPassword'] = $newP;
+    if (isset($updates['adminPassword']) || (isset($updates['adminUser']) && is_array($updates['adminUser']) && isset($updates['adminUser']['password']))) {
+        $rawP = isset($updates['adminPassword']) ? (string)$updates['adminPassword'] : (string)$updates['adminUser']['password'];
+        if ($rawP !== '' && strpos($rawP, '$2y$') !== 0 && strpos($rawP, '$argon2') !== 0) {
+            if (!dnValidateStrongPassword($rawP)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => dnStrongPasswordRequirementMessage()]);
+                exit();
+            }
+            $hashedP = password_hash($rawP, PASSWORD_DEFAULT);
+        } else {
+            $hashedP = $rawP;
+        }
+        if ($hashedP !== '' && $hashedP !== $prevPass) { $credsChanged = true; $prevPass = $hashedP; }
+        $t['adminPassword'] = $hashedP;
         if (!isset($t['adminUser']) || !is_array($t['adminUser'])) $t['adminUser'] = [];
-        $t['adminUser']['password'] = $newP;
+        $t['adminUser']['password'] = $hashedP;
     }
     if (isset($updates['adminUser']) && is_array($updates['adminUser'])) {
         $t['adminUser'] = array_merge(is_array($t['adminUser'] ?? null) ? $t['adminUser'] : [], $updates['adminUser']);
@@ -1893,10 +1987,8 @@ if ($action === 'update_tenant') {
             if ($u2 !== '' && $u2 !== $prevUser) $credsChanged = true;
             $t['adminUsername'] = $u2;
         }
-        if (isset($updates['adminUser']['password'])) {
-            $p2 = (string)$updates['adminUser']['password'];
-            if ($p2 !== '' && $p2 !== $prevPass) $credsChanged = true;
-            $t['adminPassword'] = $p2;
+        if (isset($t['adminPassword'])) {
+            $t['adminUser']['password'] = $t['adminPassword'];
         }
     }
 
@@ -1923,7 +2015,7 @@ if ($action === 'update_tenant') {
     dnWriteJsonFile($tenantsFile, $tenants);
     syncToSecondaryDataDirs('tenants.json', $tenants);
 
-    echo json_encode(['success' => true, 'tenant' => $updatedTenant, 'message' => 'Tenant updated and pushed live!']);
+    echo json_encode(['success' => true, 'tenant' => dnSanitizeTenantForResponse($updatedTenant), 'message' => 'Tenant updated and pushed live!']);
     exit();
 }
 

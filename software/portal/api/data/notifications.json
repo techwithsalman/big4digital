@@ -15,7 +15,6 @@
     "vertical": "RESTAURANT",
     "monthlyFee": 6999,
     "adminUsername": "admin.naveedresturent",
-    "adminPassword": "123",
     "portalUrl": "https://digitalsnova.com/portal/?store=naveedresturent",
     "message": "Store 'NAVEED RESTURENT' registered on Restaurant & Cafe POS (Monthly)! Owner: NAVEED (03012200230).",
     "unread": false
@@ -36,7 +35,6 @@
     "vertical": "CLINIC_HMS",
     "monthlyFee": 7999,
     "adminUsername": "admin.clinic",
-    "adminPassword": "123",
     "portalUrl": "https://digitalsnova.com/portal/?store=clinic",
     "message": "Store 'clinic' (clinic.digitalsnova.com) registered! Owner: ubaid • Phone: 03012200230 • Email: ubaid123@gmail.com",
     "unread": false
@@ -57,7 +55,6 @@
     "vertical": "RETAIL_MART",
     "monthlyFee": 4999,
     "adminUsername": "admin.huzaifacondomstore",
-    "adminPassword": "123",
     "portalUrl": "https://digitalsnova.com/portal/?store=huzaifacondomstore",
     "message": "Store 'Huzaifa Condom store' registered on Retail Mart POS (Monthly)! Owner: Huzaifa shykh (03153527736).",
     "unread": false

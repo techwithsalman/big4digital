@@ -19,7 +19,7 @@
     "createdAt": "2026-11-05T05:50:00.000Z",
     "adminName": "NAVEED",
     "adminUsername": "admin.naveedresturent",
-    "adminPassword": "123",
+    "adminPassword": "Naveed#Rest2026!b4d",
     "adminPin": "1234",
     "status": "ACTIVE",
     "enabledModules": {
@@ -39,7 +39,7 @@
     "adminUser": {
       "name": "NAVEED",
       "username": "admin.naveedresturent",
-      "password": "123",
+      "password": "Naveed#Rest2026!b4d",
       "phone": "03012200230",
       "role": "STORE_ADMIN"
     }
@@ -64,7 +64,7 @@
     "createdAt": "2026-11-05T05:26:00.000Z",
     "adminName": "Huzaifa shykh",
     "adminUsername": "admin.huzaifacondomstore",
-    "adminPassword": "123",
+    "adminPassword": "Huzaifa#Store2026!b4d",
     "adminPin": "1234",
     "status": "ACTIVE",
     "enabledModules": {
@@ -83,7 +83,7 @@
     "adminUser": {
       "name": "Huzaifa shykh",
       "username": "admin.huzaifacondomstore",
-      "password": "123",
+      "password": "Huzaifa#Store2026!b4d",
       "phone": "03153527736",
       "role": "STORE_ADMIN"
     }
@@ -108,7 +108,7 @@
     "createdAt": "2026-11-04T10:16:00.000Z",
     "adminName": "ubaid",
     "adminUsername": "admin.clinic",
-    "adminPassword": "123",
+    "adminPassword": "Clinic#Secured2026!b4d",
     "adminPin": "1234",
     "status": "ACTIVE",
     "enabledModules": {
@@ -127,7 +127,7 @@
     "adminUser": {
       "name": "ubaid",
       "username": "admin.clinic",
-      "password": "123",
+      "password": "Clinic#Secured2026!b4d",
       "email": "ubaid123@gmail.com",
       "phone": "03012200230",
       "role": "CLINIC_ADMIN"
@@ -156,7 +156,7 @@
     "cycleDays": 3,
     "adminName": "Al Tahir Admin",
     "adminUsername": "admin.altahirskincarecenter",
-    "adminPassword": "123",
+    "adminPassword": "AlTahir#HMS2026!b4d",
     "adminPin": "1234",
     "status": "ACTIVE",
     "manualBlocked": false,
@@ -177,7 +177,7 @@
     "adminUser": {
       "name": "Al Tahir Admin",
       "username": "admin.altahirskincarecenter",
-      "password": "123",
+      "password": "AlTahir#HMS2026!b4d",
       "phone": "03012200230",
       "email": "altahirskincarecenter@gmail.com",
       "role": "CLINIC_ADMIN"

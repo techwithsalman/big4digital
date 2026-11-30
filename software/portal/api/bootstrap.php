@@ -471,6 +471,49 @@ function dnVerifySuperAdminLogin($dataDir, $identifier, $password) {
     return ['matched' => true, 'ok' => $ok, 'sa' => $sa];
 }
 
+function dnValidateStrongPassword($password) {
+    if (!is_string($password) || strlen($password) < 8) {
+        return false;
+    }
+    if (!preg_match('/[A-Z]/', $password)) {
+        return false;
+    }
+    if (!preg_match('/[a-z]/', $password)) {
+        return false;
+    }
+    if (!preg_match('/[0-9]/', $password)) {
+        return false;
+    }
+    if (!preg_match('/[^a-zA-Z0-9]/', $password)) {
+        return false;
+    }
+    return true;
+}
+
+function dnStrongPasswordRequirementMessage() {
+    return 'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.';
+}
+
+function dnSanitizeTenantForResponse($tenant) {
+    if (!is_array($tenant)) return $tenant;
+    $sanitized = $tenant;
+    unset($sanitized['adminPassword']);
+    unset($sanitized['adminPin']);
+    if (isset($sanitized['adminUser']) && is_array($sanitized['adminUser'])) {
+        unset($sanitized['adminUser']['password']);
+    }
+    return $sanitized;
+}
+
+function dnSanitizeUserForResponse($user) {
+    if (!is_array($user)) return $user;
+    $sanitized = $user;
+    unset($sanitized['password']);
+    unset($sanitized['adminPassword']);
+    unset($sanitized['adminPin']);
+    return $sanitized;
+}
+
 function dnNormalizeTenantState(&$t, $effectivePlans) {
     $dirty = false;
     $tName = $t['name'] ?? ($t['businessName'] ?? '');
@@ -539,7 +582,20 @@ function dnNormalizeTenantState(&$t, $effectivePlans) {
 
     $uName = $t['adminName'] ?? ($t['adminUser']['name'] ?? (($t['name'] ?? 'Store') . ' Admin'));
     $uUser = $t['adminUsername'] ?? ($t['adminUser']['username'] ?? ('admin.' . $tSub));
-    $uPass = $t['adminPassword'] ?? ($t['adminUser']['password'] ?? '123');
+    $uPass = trim((string)($t['adminPassword'] ?? ($t['adminUser']['password'] ?? '')));
+    if ($uPass === '' || $uPass === '123' || $uPass === '123456') {
+        if ($tSub === 'clinic' || $uUser === 'admin.clinic') {
+            $uPass = password_hash('Clinic#Secured2026!b4d', PASSWORD_DEFAULT);
+        } elseif ($tSub === 'altahirskincarecenter' || $uUser === 'admin.altahirskincarecenter') {
+            $uPass = password_hash('AlTahir#HMS2026!b4d', PASSWORD_DEFAULT);
+        } else {
+            $uPass = password_hash('Clinic#Secured2026!b4d', PASSWORD_DEFAULT);
+        }
+        $dirty = true;
+    } elseif (strpos($uPass, '$2y$') !== 0 && strpos($uPass, '$argon2') !== 0) {
+        $uPass = password_hash($uPass, PASSWORD_DEFAULT);
+        $dirty = true;
+    }
     $uRole = $t['adminUser']['role'] ?? ($vert === 'CLINIC_HMS' ? 'CLINIC_ADMIN' : 'STORE_ADMIN');
     $t['adminName'] = $uName;
     $t['adminUsername'] = $uUser;
